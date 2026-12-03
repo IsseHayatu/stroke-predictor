@@ -4,11 +4,11 @@ import math
 import numpy as np
 import pandas as pd
 import streamlit as st
-from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifacts, raw_model_output
+from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifacts, raw_model_output, ModelNumericsError
 
 st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
 st.title("Stroke Prediction")
-st.caption("Neural-network research demonstration | Build: output-diagnostics-v3")
+st.caption("Neural-network research demonstration | Build: numerical-diagnostics-v4")
 st.warning("Fictional examples only. This model is not a validated clinical stroke-risk calculator. Do not enter personal medical information or use the results for diagnosis, treatment or medical decisions.")
 st.divider()
 
@@ -88,7 +88,7 @@ if submitted:
                     st.session_state["demo_result"] = raw_model_output(model, scaled)
         except Exception as exc:
             logging.getLogger(__name__).exception("Research model inference failed at stage: %s", stage)
-            st.session_state["demo_error"] = f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
+            st.session_state["demo_error"] = str(exc) if isinstance(exc, ModelNumericsError) else f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
 
 if "demo_error" in st.session_state:
     st.error(st.session_state["demo_error"])
