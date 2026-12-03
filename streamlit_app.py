@@ -8,7 +8,7 @@ from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, predict_example
 
 st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
 st.title("Stroke Prediction")
-st.caption("Retrained binary CNN | Build: cnn-v2")
+st.caption("Retrained binary CNN | Build: cnn-v2-feedback")
 st.warning("Fictional examples only. This model is not a validated clinical stroke-risk calculator. Do not enter personal medical information or use the results for diagnosis, treatment or medical decisions.")
 st.divider()
 
@@ -22,6 +22,7 @@ def set_example():
         st.session_state["demo_" + key] = int(EXAMPLE[key]) if key in CATEGORIES else float(EXAMPLE[key])
     st.session_state["demo_confirm"] = False
     st.session_state.pop("demo_result", None)
+    st.session_state.pop("demo_submitted_inputs", None)
     st.session_state.pop("demo_error", None)
 
 def reset_form():
@@ -29,6 +30,7 @@ def reset_form():
         st.session_state["demo_" + key] = None
     st.session_state["demo_confirm"] = False
     st.session_state.pop("demo_result", None)
+    st.session_state.pop("demo_submitted_inputs", None)
     st.session_state.pop("demo_error", None)
 
 left, right = st.columns(2)
@@ -61,6 +63,7 @@ with st.form("stroke_demo_form", enter_to_submit=False):
 
 if submitted:
     st.session_state.pop("demo_result", None)
+    st.session_state.pop("demo_submitted_inputs", None)
     st.session_state.pop("demo_error", None)
     if not confirmed:
         st.session_state["demo_error"] = "Confirm that the inputs are fictional."
@@ -77,6 +80,7 @@ if submitted:
                     raise ValueError("Invalid numeric value")
             stage = "CNN v2 inference"
             st.session_state["demo_result"] = predict_example(data)
+            st.session_state["demo_submitted_inputs"] = dict(data)
         except Exception as exc:
             logging.getLogger(__name__).exception("Research model inference failed at stage: %s", stage)
             st.session_state["demo_error"] = f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
@@ -92,7 +96,27 @@ if "demo_result" in st.session_state:
     else:
         scores = output["values"]
         if len(scores) == 1:
-            st.metric("Raw model score", f"{scores[0]:.6f}")
+            score = float(scores[0])
+            st.metric("Model score", f"{score:.3f}")
+            st.progress(min(1.0, max(0.0, score)))
+            threshold = 0.50
+            st.caption("Illustrative demonstration threshold: 0.50. This is a model score, not a medical risk percentage.")
+            if score < threshold:
+                st.success("Good news for this fictional example! The model score is below the demonstration threshold. This does not prove that a person is healthy or free from stroke risk.")
+            else:
+                st.warning("This fictional example is above the demonstration threshold. It illustrates a positive model classification, not a stroke diagnosis.")
+            st.subheader("General health suggestions")
+            submitted_inputs = st.session_state.get("demo_submitted_inputs", {})
+            if submitted_inputs.get("hypertension") == 1:
+                st.markdown("- High blood pressure: discuss monitoring and management with a healthcare professional.")
+            if submitted_inputs.get("heart_disease") == 1:
+                st.markdown("- Heart disease: follow professional advice and attend recommended medical reviews.")
+            if submitted_inputs.get("smoking_status") == 2:
+                st.markdown("- Smoking: seek support to stop smoking.")
+            st.markdown("- Eat a balanced diet with fruits, vegetables and less salt.\n- Be physically active as appropriate for your health.\n- Discuss blood pressure, blood sugar and cholesterol checks with a healthcare professional.")
+            st.caption("These are general prevention suggestions, not personalized treatment instructions. They apply regardless of the model score.")
+            st.markdown("[CDC: Stroke prevention](https://www.cdc.gov/stroke/prevention/)")
+            st.info("Sudden facial drooping, arm weakness or speech difficulty requires immediate emergency medical help, regardless of any model score.")
         else:
             st.dataframe(pd.DataFrame({"Output index": range(len(scores)), "Raw score": scores}), hide_index=True)
         st.caption(f"Output shape: {tuple(output['shape'])} | Final activation: {output['activation']}")
