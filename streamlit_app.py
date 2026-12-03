@@ -8,7 +8,7 @@ from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifact
 
 st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
 st.title("Stroke Prediction")
-st.caption("Neural-network research demonstration")
+st.caption("Neural-network research demonstration | Build: output-diagnostics-v3")
 st.warning("Fictional examples only. This model is not a validated clinical stroke-risk calculator. Do not enter personal medical information or use the results for diagnosis, treatment or medical decisions.")
 st.divider()
 
@@ -67,6 +67,7 @@ if submitted:
     elif any(data[key] is None for key in COLUMNS):
         st.session_state["demo_error"] = "Complete all ten fields before running the model."
     else:
+        stage = "input validation"
         try:
             for key, (_, options) in CATEGORIES.items():
                 if data[key] not in dict(options):
@@ -76,15 +77,18 @@ if submitted:
                     raise ValueError("Invalid numeric value")
             with st.spinner("Running the existing model..."):
                 with MODEL_LOCK:
+                    stage = "model and scaler loading"
                     model, scaler = load_artifacts()
+                    stage = "feature scaling"
                     df = pd.DataFrame([[data[key] for key in COLUMNS]], columns=COLUMNS)
                     scaled = np.asarray(scaler.transform(df), dtype=np.float32)
                     if scaled.shape != (1, len(COLUMNS)) or not np.isfinite(scaled).all():
                         raise ValueError("Invalid scaler output")
+                    stage = "neural-network inference and output validation"
                     st.session_state["demo_result"] = raw_model_output(model, scaled)
         except Exception as exc:
-            logging.getLogger(__name__).exception("Research model inference failed")
-            st.session_state["demo_error"] = "The model could not run (" + type(exc).__name__ + "). Check Render logs for the complete traceback."
+            logging.getLogger(__name__).exception("Research model inference failed at stage: %s", stage)
+            st.session_state["demo_error"] = f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
 
 if "demo_error" in st.session_state:
     st.error(st.session_state["demo_error"])
