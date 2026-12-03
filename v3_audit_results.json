@@ -1,0 +1,146 @@
+{
+  "outer_folds": 5,
+  "inner_folds": 4,
+  "candidates": 24,
+  "development": 4088,
+  "original_test_reserved": 1022,
+  "mean_fold": {
+    "baseline": {
+      "auc": 0.8389732964411628,
+      "ap": 0.19317904969854613,
+      "brier": 0.042730175370453954,
+      "precision": 0.13913532362331305,
+      "recall": 0.7638461538461538,
+      "f1": 0.23532580958968768
+    },
+    "tuned": {
+      "auc": 0.837450263902706,
+      "ap": 0.19041307396142412,
+      "brier": 0.04282507493051689,
+      "precision": 0.14163464286229127,
+      "recall": 0.7587179487179487,
+      "f1": 0.23839711832891758
+    }
+  },
+  "pooled": {
+    "baseline": {
+      "ap": 0.17087167690912974,
+      "cm": [
+        [
+          2947,
+          942
+        ],
+        [
+          47,
+          152
+        ]
+      ]
+    },
+    "tuned": {
+      "ap": 0.17122260063347464,
+      "cm": [
+        [
+          2963,
+          926
+        ],
+        [
+          48,
+          151
+        ]
+      ]
+    }
+  },
+  "paired_ap_difference_ci_descriptive": [
+    -0.020115892897917417,
+    0.017497530052639175
+  ],
+  "folds": [
+    {
+      "Fold": 1,
+      "Train": 3270,
+      "Validation": 818,
+      "Positive labels": 40,
+      "Inner-selected configuration": "Linear, core, C=.03, unweighted",
+      "V3 ROC-AUC": 0.8255141388174807,
+      "V3 AP": 0.17812139630303603,
+      "V3 precision": 0.12658227848101267,
+      "V3 recall": 0.75,
+      "V3 F1": 0.21660649819494585,
+      "Tuned ROC-AUC": 0.8315874035989717,
+      "Tuned AP": 0.17480636295471655,
+      "Tuned precision": 0.13478260869565217,
+      "Tuned recall": 0.775,
+      "Tuned F1": 0.22962962962962963
+    },
+    {
+      "Fold": 2,
+      "Train": 3270,
+      "Validation": 818,
+      "Positive labels": 40,
+      "Inner-selected configuration": "Linear, core, C=.03, weighted",
+      "V3 ROC-AUC": 0.853952442159383,
+      "V3 AP": 0.2588037502267066,
+      "V3 precision": 0.1559633027522936,
+      "V3 recall": 0.85,
+      "V3 F1": 0.26356589147286824,
+      "Tuned ROC-AUC": 0.8558161953727507,
+      "Tuned AP": 0.2568166430496062,
+      "Tuned precision": 0.15942028985507245,
+      "Tuned recall": 0.825,
+      "Tuned F1": 0.26720647773279355
+    },
+    {
+      "Fold": 3,
+      "Train": 3270,
+      "Validation": 818,
+      "Positive labels": 40,
+      "Inner-selected configuration": "Spline, core, C=.03, weighted",
+      "V3 ROC-AUC": 0.8318444730077121,
+      "V3 AP": 0.18474603059128356,
+      "V3 precision": 0.13592233009708737,
+      "V3 recall": 0.7,
+      "V3 F1": 0.22764227642276422,
+      "Tuned ROC-AUC": 0.8154884318766067,
+      "Tuned AP": 0.15244600587459634,
+      "Tuned precision": 0.12796208530805686,
+      "Tuned recall": 0.675,
+      "Tuned F1": 0.2151394422310757
+    },
+    {
+      "Fold": 4,
+      "Train": 3271,
+      "Validation": 817,
+      "Positive labels": 39,
+      "Inner-selected configuration": "Spline, core, C=.03, weighted",
+      "V3 ROC-AUC": 0.8332015028673126,
+      "V3 AP": 0.1409288114028046,
+      "V3 precision": 0.13636363636363635,
+      "V3 recall": 0.7692307692307693,
+      "V3 F1": 0.23166023166023167,
+      "Tuned ROC-AUC": 0.8291147584206708,
+      "Tuned AP": 0.13612157348704546,
+      "Tuned precision": 0.11934156378600823,
+      "Tuned recall": 0.7435897435897436,
+      "Tuned F1": 0.20567375886524822
+    },
+    {
+      "Fold": 5,
+      "Train": 3271,
+      "Validation": 817,
+      "Positive labels": 40,
+      "Inner-selected configuration": "Linear, core, C=.03, weighted",
+      "V3 ROC-AUC": 0.8503539253539254,
+      "V3 AP": 0.20329525996889986,
+      "V3 precision": 0.14084507042253522,
+      "V3 recall": 0.75,
+      "V3 F1": 0.23715415019762845,
+      "Tuned ROC-AUC": 0.8552445302445302,
+      "Tuned AP": 0.23187478444115608,
+      "Tuned precision": 0.16666666666666666,
+      "Tuned recall": 0.775,
+      "Tuned F1": 0.2743362831858407
+    }
+  ],
+  "decision": "Retain v3; no defensible gain from additional tuning.",
+  "method": "Nested stratified 5 outer / 4 inner folds; 24 combinations of linear or quadratic spline numeric features, all or core features, C=.03/.3/3, balanced weighting or none. Preprocessing fit only on training folds. Calibration and >=75% recall threshold selected on inner OOF predictions. Outer folds untouched during each fit. Core = age, glucose, BMI, hypertension, heart disease and smoking. No test set used in this audit. Paired bootstrap interval is descriptive, conditional on OOF predictions; it does not account for fitting dependence. Prior versions used the same data. No external or clinical validation."
+}
