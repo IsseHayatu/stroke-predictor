@@ -5,28 +5,68 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stroke Prediction | Research Demo</title>
 <style>
-:root{color-scheme:light;--ink:#152839;--muted:#516474;--line:#d9e3e9;--accent:#126b79;--bg:#edf3f6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:980px;margin:0 auto;padding:32px 20px 50px}header{margin-bottom:24px}.eyebrow{color:var(--accent);font-size:13px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}h1{font-size:clamp(27px,4vw,42px);line-height:1.15;margin:9px 0}h2{font-size:20px;margin:0 0 14px}p{margin:8px 0}.muted{color:var(--muted)}.notice,.panel,.result,.error{border-radius:12px;padding:20px;margin:16px 0;border:1px solid var(--line);background:#fff}.notice{border-left:4px solid #a56b1e}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.field label{font-weight:650;display:block;margin-bottom:6px}input:not([type=checkbox]),select{width:100%;font:inherit;padding:11px;border:1px solid #a9bcc8;border-radius:7px;color:var(--ink);background:#fff}input:focus,select:focus,a:focus-visible,button:focus-visible{outline:3px solid #68bbc8;outline-offset:2px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}button,.button{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:12px 19px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.secondary{background:#fff;color:var(--accent)}.check{display:flex;gap:9px;align-items:flex-start;margin-top:20px}.check input{margin-top:5px}.result{border-left:4px solid var(--accent)}.classnum{font-size:30px;font-weight:750}.error{border-left:4px solid #a12b24}.foot{font-size:13px;color:var(--muted)}@media(max-width:630px){.grid{grid-template-columns:1fr}main{padding:20px 12px}.panel,.notice,.result,.error{padding:15px}}
+:root {
+  color-scheme: dark;
+  --bg: #171717;
+  --panel: #222222;
+  --ink: #f0f0f0;
+  --muted: #b5b5b5;
+  --line: #414141;
+  --accent: #126b79;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, sans-serif; }
+main { width: min(100%, 1020px); margin: auto; padding: 18px 16px 40px; }
+.panel, .notice, .result, .error { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px; margin: 0 0 16px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 22px; margin-bottom: 24px; }
+h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -.025em; }
+h2 { margin: 0 0 10px; font-size: 20px; }
+p { margin: 6px 0; }
+.muted, .foot { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 18px; row-gap: 18px; }
+.field { min-width: 0; }
+.field label { display: block; margin: 0 0 5px 2px; font-weight: 600; color: var(--ink); }
+input:not([type=checkbox]), select { display: block; width: 100%; height: 52px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid #505050; border-radius: 999px; padding: 0 19px; }
+input::placeholder { color: #a5a5a5; opacity: 1; }
+select:invalid { color: #a5a5a5; }
+select option { color: var(--ink); background: var(--panel); }
+select { appearance: none; padding-right: 42px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23b5b5b5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 16px center; }
+input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px solid #72d3df; outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+button, .button { font: inherit; font-weight: 650; cursor: pointer; color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: 10px; padding: 11px 18px; text-decoration: none; }
+button[type=submit] { width: 100%; min-height: 62px; font-size: 19px; }
+button:hover { background: #167c89; }
+.secondary { background: transparent; border-color: #515151; color: var(--ink); border-radius: 999px; font-size: 14px; padding: 8px 14px; }
+.secondary:hover { background: #303030; }
+.check { display: flex; gap: 9px; align-items: flex-start; margin-top: 20px; font-size: 14px; color: var(--muted); }
+.check input { margin-top: 5px; accent-color: var(--accent); }
+.notice { border-left: 4px solid #b98b49; font-size: 14px; }
+.notice strong { color: #f0ce94; }
+.result { border-left: 4px solid #38a3b2; }
+.error { border-left: 4px solid #d66a61; }
+.classnum { font-size: 30px; font-weight: 750; }
+.foot { font-size: 13px; padding: 0 8px; }
+@media(max-width:620px) { .grid { grid-template-columns: 1fr; gap: 15px; } main { padding: 10px; } .panel,.notice,.result,.error { padding: 17px; border-radius: 16px; } }
+
 </style>
 </head>
 <body><main>
-<header><div class="eyebrow">Machine learning · Educational prototype</div><h1>Stroke Prediction</h1><p class="muted">Neural-network model demonstration with ten input variables.</p></header>
-<section class="notice"><strong>Research use only.</strong><p>This model has not been established as a validated clinical stroke-risk calculator. Use fictional examples only, not your own or anyone else's medical data. Do not use outputs to diagnose stroke, decide on treatment, or delay medical care.</p><p>If someone has sudden facial drooping, arm weakness, speech difficulty or other possible stroke symptoms, seek emergency medical help immediately.</p></section>
 <section class="panel">
-<h2>1. Demonstration inputs</h2><p class="muted">Use dropdowns for categories, or load a fictional example. The original application's numeric category mappings are retained pending verification against training documentation.</p>
-<div class="actions"><a class="button secondary" href="/?example=1">Load fictional example</a><a class="button secondary" href="/">Reset form</a></div>
+<header><h1>Stroke Prediction</h1><p class="muted">Neural-network research demonstration</p></header>
+<p class="muted" style="font-size:14px;margin-bottom:20px">For fictional examples only. This is not a validated clinical stroke-risk calculator.</p>
 <form method="post" action="/predict">
-<div class="grid" style="margin-top:20px">
-{% for key in columns %}
+<div class="grid">
+{% for key in ["gender","hypertension","heart_disease","ever_married","work_type","Residence_type","smoking_status","age","avg_glucose_level","bmi"] %}
 <div class="field">
 {% if key in categories %}
 {% set label, options = categories[key] %}
-<label for="{{ key }}">{{ label }}</label>
+<label for="{{ key }}">{{ "Marital status (ever married)" if key == "ever_married" else label }}</label>
 <select id="{{ key }}" name="{{ key }}" required><option value="">Select an option</option>
 {% for code, option in options %}<option value="{{ code }}" {% if values.get(key) == code|string %}selected{% endif %}>{{ option }}</option>{% endfor %}</select>
 {% else %}
 {% set label, minimum, maximum, step = numeric[key] %}
 <label for="{{ key }}">{{ label }}</label>
-<input id="{{ key }}" name="{{ key }}" type="number" min="{{ minimum }}" max="{{ maximum }}" step="{{ step }}" value="{{ values.get(key,'') }}" placeholder="Enter a value" required>
+<input id="{{ key }}" name="{{ key }}" type="number" min="{{ minimum }}" max="{{ maximum }}" step="{{ step }}" value="{{ values.get(key,'') }}" placeholder="{{ {'age':'55','avg_glucose_level':'105','bmi':'26.5'}.get(key,'Enter a value') }}" required>
 {% endif %}
 </div>
 {% endfor %}
@@ -34,8 +74,10 @@
 <label class="check"><input type="checkbox" name="synthetic_only" value="yes" required><span>I confirm that these are fictional demonstration inputs, not real personal medical information.</span></label>
 <div class="actions"><button type="submit">Run model demonstration</button></div>
 </form>
+<div class="actions"><a class="button secondary" href="/?example=1">Load fictional example</a><a class="button secondary" href="/">Reset form</a></div>
 </section>
 {% if error %}<section class="error" role="alert"><h2>Unable to complete prediction</h2><p>{{ error }}</p></section>{% endif %}
 {% if prediction is not none %}<section class="result" aria-live="polite"><h2>2. Model output</h2><div class="classnum">Output class {{ prediction }}</div><p>This is the highest-scoring output index of the existing three-class model. Class definitions and clinical validity have not been verified; it is not a diagnosis or a personal risk percentage.</p></section>{% endif %}
+<section class="notice"><strong>Research use only.</strong><p>Use fictional examples only, not your own or anyone else's medical data. Do not use model outputs to diagnose stroke, decide treatment, or delay medical care. Original category mappings and output class definitions are not independently verified.</p><p>If someone has sudden facial drooping, arm weakness, speech difficulty or other possible stroke symptoms, seek emergency medical help immediately.</p></section>
 <p class="foot">Existing trained model and scaler retained. The app does not intentionally persist submitted inputs.</p>
 </main></body></html>
