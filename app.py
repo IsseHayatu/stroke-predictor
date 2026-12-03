@@ -33,11 +33,46 @@ NUMERIC = {
 COLUMNS = ["gender","age","hypertension","heart_disease","ever_married","work_type","Residence_type","avg_glucose_level","bmi","smoking_status"]
 EXAMPLE = {"gender":"1","age":"55","hypertension":"0","heart_disease":"0","ever_married":"1","work_type":"0","Residence_type":"1","avg_glucose_level":"105","bmi":"26.5","smoking_status":"0"}
 
+def resolve_model_path():
+    """Resolve a Git LFS pointer to the exact public, repository-owned model."""
+    import hashlib
+    import tempfile
+    from urllib.request import urlopen
+    path = ROOT / "stroke_model.h5"
+    with path.open("rb") as f:
+        header = f.read(512)
+    if not header.startswith(b"version https://git-lfs.github.com/spec/v1"):
+        return path
+    expected_hash = "a0467019a550be0c7a11855b6a4c8eedbe02b3cc3e5e94f676d28fb038480691"
+    expected_size = 137328
+    pointer = header.decode("ascii")
+    if f"oid sha256:{expected_hash}" not in pointer or f"size {expected_size}" not in pointer:
+        raise RuntimeError("Git LFS pointer does not match the expected trained model.")
+    # Fetch only the known public artifact, never a user-supplied URL.
+    url = "https://media.githubusercontent.com/media/IsseHayatu/stroke-predictor/main/stroke_model.h5"
+    try:
+        with urlopen(url, timeout=20) as response:
+            data = response.read(expected_size + 1)
+    except Exception as exc:
+        raise RuntimeError("Render has an LFS pointer rather than the model; download the original H5 file or configure Git LFS.") from exc
+    if len(data) != expected_size or hashlib.sha256(data).hexdigest() != expected_hash:
+        raise RuntimeError("Downloaded model does not match its expected size and SHA-256 checksum.")
+    if not data.startswith(b"\x89HDF\r\n\x1a\n"):
+        raise RuntimeError("Downloaded artifact is not an HDF5 model.")
+    with tempfile.NamedTemporaryFile(prefix="stroke_model_", suffix=".h5", delete=False) as f:
+        f.write(data)
+        return Path(f.name)
+
 @lru_cache(maxsize=1)
 def load_artifacts():
+    # Only load trusted, repository-owned artifacts, never visitor files.
+    model_path = resolve_model_path()
     from tensorflow.keras.models import load_model
-    # Only load the trusted, repository-owned artifacts, never visitor files.
-    model = load_model(str(ROOT / "stroke_model.h5"), compile=False)
+    try:
+        model = load_model(str(model_path), compile=False)
+    finally:
+        if model_path != ROOT / "stroke_model.h5":
+            model_path.unlink(missing_ok=True)
     with (ROOT / "scaler.pkl").open("rb") as handle:
         scaler = pickle.load(handle)
     if getattr(scaler, "n_features_in_", len(COLUMNS)) != len(COLUMNS):
