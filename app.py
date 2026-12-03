@@ -1,51 +1,106 @@
-# app.py (Improved for local Flask use)
-from flask import Flask, request, render_template
+"""Research-only stroke model demonstration; not a clinical risk calculator."""
+import os
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "1")
+os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
+from pathlib import Path
+from functools import lru_cache
+from threading import Lock
+import math
+import pickle
 import numpy as np
 import pandas as pd
-import pickle
+from flask import Flask, request, render_template
 from tensorflow.keras.models import load_model
 
+ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+MODEL_LOCK = Lock()
+CATEGORIES = {
+    "gender": ("Gender", [(0,"Female"),(1,"Male"),(2,"Other")]),
+    "hypertension": ("Hypertension", [(0,"No"),(1,"Yes")]),
+    "heart_disease": ("Heart disease", [(0,"No"),(1,"Yes")]),
+    "ever_married": ("Ever married", [(0,"No"),(1,"Yes")]),
+    "work_type": ("Work type", [(0,"Private"),(1,"Self-employed"),(2,"Government job"),(3,"Children"),(4,"Never worked")]),
+    "Residence_type": ("Residence type", [(0,"Rural"),(1,"Urban")]),
+    "smoking_status": ("Smoking status", [(0,"Never smoked"),(1,"Formerly smoked"),(2,"Smokes"),(3,"Unknown")]),
+}
+NUMERIC = {
+    "age": ("Age (years)", 0, 120, "0.01"),
+    "avg_glucose_level": ("Average glucose level (mg/dL)", 0.01, 1000, "0.01"),
+    "bmi": ("BMI (kg/m²)", 0.1, 150, "0.1"),
+}
+COLUMNS = ["gender","age","hypertension","heart_disease","ever_married","work_type","Residence_type","avg_glucose_level","bmi","smoking_status"]
+EXAMPLE = {"gender":"1","age":"55","hypertension":"0","heart_disease":"0","ever_married":"1","work_type":"0","Residence_type":"1","avg_glucose_level":"105","bmi":"26.5","smoking_status":"0"}
 
-# Load model and scaler
-model = load_model("stroke_model.h5")
-scaler = pickle.load(open("scaler.pkl", "rb"))
+@lru_cache(maxsize=1)
+def load_artifacts():
+    # Only load the trusted, repository-owned artifacts, never visitor files.
+    model = load_model(str(ROOT / "stroke_model.h5"), compile=False)
+    with (ROOT / "scaler.pkl").open("rb") as handle:
+        scaler = pickle.load(handle)
+    if getattr(scaler, "n_features_in_", len(COLUMNS)) != len(COLUMNS):
+        raise ValueError("Unexpected scaler feature count")
+    if hasattr(scaler, "feature_names_in_") and list(scaler.feature_names_in_) != COLUMNS:
+        raise ValueError("Unexpected scaler feature order")
+    return model, scaler
+
+def page(values=None, prediction=None, error=None, status=200):
+    return render_template("index.html", values=values or {}, categories=CATEGORIES,
+                           numeric=NUMERIC, columns=COLUMNS, prediction=prediction, error=error), status
+
+@app.after_request
+def response_headers(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return page(EXAMPLE if request.args.get("example") == "1" else {})
 
 @app.route("/predict", methods=["POST"])
 def predict():
+    values = {key: request.form.get(key, "") for key in COLUMNS}
+    if request.form.get("synthetic_only") != "yes":
+        return page(values, error="Confirm that you are using fictional demonstration data only.", status=400)
+    data = {}
     try:
-        data = [
-            int(request.form['gender']),
-            float(request.form['age']),
-            int(request.form['hypertension']),
-            int(request.form['heart_disease']),
-            int(request.form['ever_married']),
-            int(request.form['work_type']),
-            int(request.form['Residence_type']),  # Use capital 'R' to match training feature
-            float(request.form['avg_glucose_level']),
-            float(request.form['bmi']),
-            int(request.form['smoking_status'])
-        ]
+        for key, (label, options) in CATEGORIES.items():
+            allowed = {str(code) for code, _ in options}
+            if values[key] not in allowed:
+                raise ValueError(f"Select a valid option for {label}.")
+            data[key] = int(values[key])
+        for key, (label, minimum, maximum, _) in NUMERIC.items():
+            try:
+                value = float(values[key])
+            except (ValueError, TypeError):
+                raise ValueError(f"Enter a number for {label}.") from None
+            if not math.isfinite(value) or not minimum <= value <= maximum:
+                raise ValueError(f"{label} must be between {minimum:g} and {maximum:g}.")
+            data[key] = value
+    except ValueError as exc:
+        return page(values, error=str(exc), status=400)
+    try:
+        with MODEL_LOCK:
+            model, scaler = load_artifacts()
+            df = pd.DataFrame([[data[col] for col in COLUMNS]], columns=COLUMNS)
+            scaled = np.asarray(scaler.transform(df), dtype=np.float32)
+            if scaled.shape != (1, len(COLUMNS)) or not np.isfinite(scaled).all():
+                raise ValueError("Invalid scaler output")
+            reshaped = scaled.reshape(1, len(COLUMNS), 1)
+            pred = np.asarray(model.predict(reshaped, batch_size=1, verbose=0))
+            if pred.shape != (1, 3) or not np.isfinite(pred).all():
+                raise ValueError("Unexpected model output; three-class output required")
+            index = int(np.argmax(pred[0]))
+        # The old app assigned Low/Medium/High labels without training evidence.
+        # Do not present those as medically validated classes or probabilities.
+        return page(values, prediction=index)
+    except Exception:
+        app.logger.exception("Research model inference failed")
+        return page(values, error="The model could not run. The site administrator should check the deployment logs and model compatibility.", status=503)
 
-        columns = ["gender", "age", "hypertension", "heart_disease", "ever_married",
-                   "work_type", "Residence_type", "avg_glucose_level", "bmi", "smoking_status"]
-        df = pd.DataFrame([data], columns=columns)
-
-        scaled = scaler.transform(df)
-        reshaped = scaled.reshape((scaled.shape[0], scaled.shape[1], 1))
-
-        pred = model.predict(reshaped, batch_size=1)
-        risk = np.argmax(pred, axis=1)[0]
-
-        label = {0: 'Low Risk', 1: 'Medium Risk', 2: 'High Risk'}
-        return render_template("index.html", prediction=f"Stroke Risk: {label[risk]}")
-
-    except Exception as e:
-        return render_template("index.html", prediction=f"Error: {str(e)}")
-
-if __name__ == '__main__':
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
