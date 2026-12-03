@@ -11,7 +11,6 @@ import pickle
 import numpy as np
 import pandas as pd
 from flask import Flask, request, render_template
-from tensorflow.keras.models import load_model
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
@@ -36,6 +35,7 @@ EXAMPLE = {"gender":"1","age":"55","hypertension":"0","heart_disease":"0","ever_
 
 @lru_cache(maxsize=1)
 def load_artifacts():
+    from tensorflow.keras.models import load_model
     # Only load the trusted, repository-owned artifacts, never visitor files.
     model = load_model(str(ROOT / "stroke_model.h5"), compile=False)
     with (ROOT / "scaler.pkl").open("rb") as handle:
