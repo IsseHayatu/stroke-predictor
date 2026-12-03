@@ -1,7 +1,5 @@
 Flask
-numpy
+numpy>=1.24,<3
 pandas
-tensorflow
-scikit-learn==1.6.1
-gunicorn
 streamlit>=1.45,<2
+gunicorn
