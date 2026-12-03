@@ -4,5 +4,4 @@ pandas
 tensorflow
 scikit-learn
 gunicorn
-
-
+streamlit>=1.45,<2
