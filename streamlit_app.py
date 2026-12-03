@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pandas as pd
 import streamlit as st
-from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifacts
+from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifacts, raw_model_output
 
 st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
 st.title("Stroke Prediction")
@@ -81,10 +81,7 @@ if submitted:
                     scaled = np.asarray(scaler.transform(df), dtype=np.float32)
                     if scaled.shape != (1, len(COLUMNS)) or not np.isfinite(scaled).all():
                         raise ValueError("Invalid scaler output")
-                    pred = np.asarray(model.predict(scaled.reshape(1, len(COLUMNS), 1), batch_size=1, verbose=0))
-                    if pred.shape != (1, 3) or not np.isfinite(pred).all():
-                        raise ValueError("Unexpected model output")
-                    st.session_state["demo_result"] = int(np.argmax(pred[0]))
+                    st.session_state["demo_result"] = raw_model_output(model, scaled)
         except Exception as exc:
             logging.getLogger(__name__).exception("Research model inference failed")
             st.session_state["demo_error"] = "The model could not run (" + type(exc).__name__ + "). Check Render logs for the complete traceback."
@@ -94,8 +91,17 @@ if "demo_error" in st.session_state:
 if "demo_result" in st.session_state:
     st.divider()
     st.subheader("Model output")
-    st.metric("Output class", st.session_state["demo_result"])
-    st.info("This is the highest-scoring output index of the existing three-class model for the last submitted example. Class definitions, category encodings and clinical validity have not been independently verified. It is not a personal risk probability.")
+    output = st.session_state["demo_result"]
+    if not isinstance(output, dict):
+        st.info("Run the fictional example again to view the updated output.")
+    else:
+        scores = output["values"]
+        if len(scores) == 1:
+            st.metric("Raw model score", f"{scores[0]:.6f}")
+        else:
+            st.dataframe(pd.DataFrame({"Output index": range(len(scores)), "Raw score": scores}), hide_index=True)
+        st.caption(f"Output shape: {tuple(output['shape'])} | Final activation: {output['activation']}")
+        st.info("Raw neural-network output for the last submitted fictional example. Target encoding, decision threshold, calibration and clinical validity are not verified. Do not interpret this as an individual stroke probability or clinical risk category.")
 
 with st.expander("About this research demonstration"):
     st.write("The original trained neural-network model and scaler are retained. The input ordering and original application's category mappings are preserved, pending verification against the training documentation. No uploaded model files are accepted, and the application does not intentionally persist submitted inputs beyond the session.")
