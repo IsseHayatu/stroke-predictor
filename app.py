@@ -81,6 +81,18 @@ def load_artifacts():
         raise ValueError("Unexpected scaler feature order")
     return model, scaler
 
+def raw_model_output(model, scaled):
+    """Return model outputs for one synthetic example without guessing class semantics."""
+    reshaped = scaled.reshape(1, len(COLUMNS), 1)
+    # A direct inference call avoids the tf.data pipeline for a single example.
+    pred = np.asarray(model(reshaped, training=False))
+    if pred.ndim < 1 or pred.shape[0] != 1 or pred.size == 0 or not np.isfinite(pred).all():
+        raise ValueError(f"Invalid model output shape or non-finite values: {pred.shape}")
+    activation = getattr(getattr(model.layers[-1], "activation", None), "__name__", "unknown")
+    app.logger.info("Model output shape: %s; final activation: %s", pred.shape, activation)
+    return {"shape": list(pred.shape), "activation": activation,
+            "values": pred.reshape(-1).astype(float).tolist()}
+
 def page(values=None, prediction=None, error=None, status=200):
     return render_template("index.html", values=values or {}, categories=CATEGORIES,
                            numeric=NUMERIC, columns=COLUMNS, prediction=prediction, error=error), status
@@ -125,14 +137,8 @@ def predict():
             scaled = np.asarray(scaler.transform(df), dtype=np.float32)
             if scaled.shape != (1, len(COLUMNS)) or not np.isfinite(scaled).all():
                 raise ValueError("Invalid scaler output")
-            reshaped = scaled.reshape(1, len(COLUMNS), 1)
-            pred = np.asarray(model.predict(reshaped, batch_size=1, verbose=0))
-            if pred.shape != (1, 3) or not np.isfinite(pred).all():
-                raise ValueError("Unexpected model output; three-class output required")
-            index = int(np.argmax(pred[0]))
-        # The old app assigned Low/Medium/High labels without training evidence.
-        # Do not present those as medically validated classes or probabilities.
-        return page(values, prediction=index)
+            output = raw_model_output(model, scaled)
+        return page(values, prediction=output)
     except Exception:
         app.logger.exception("Research model inference failed")
         return page(values, error="The model could not run. The site administrator should check the deployment logs and model compatibility.", status=503)
