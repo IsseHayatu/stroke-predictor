@@ -1,127 +1,183 @@
-"""Python/Streamlit interface for the existing research-only stroke model."""
+"""StrokeAI Analytics v3 — fictional research demonstrations only."""
+import json
 import logging
-import math
-import numpy as np
 import pandas as pd
 import streamlit as st
-from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, predict_example
+import altair as alt
+from stroke_v3 import load_bundle, infer, EXAMPLE, LABELS
 
-st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
-st.title("Stroke Prediction")
-st.caption("Retrained binary CNN | Build: cnn-v2-feedback")
-st.warning("Fictional examples only. This model is not a validated clinical stroke-risk calculator. Do not enter personal medical information or use the results for diagnosis, treatment or medical decisions.")
-st.divider()
-
-DISPLAY_ORDER = ["gender", "hypertension", "heart_disease", "ever_married",
-                 "work_type", "Residence_type", "smoking_status", "age",
-                 "avg_glucose_level", "bmi"]
-PLACEHOLDERS = {"age": "55", "avg_glucose_level": "105", "bmi": "26.5"}
-
-def set_example():
-    for key in COLUMNS:
-        st.session_state["demo_" + key] = int(EXAMPLE[key]) if key in CATEGORIES else float(EXAMPLE[key])
-    st.session_state["demo_confirm"] = False
-    st.session_state.pop("demo_result", None)
-    st.session_state.pop("demo_submitted_inputs", None)
-    st.session_state.pop("demo_error", None)
-
-def reset_form():
-    for key in COLUMNS:
-        st.session_state["demo_" + key] = None
-    st.session_state["demo_confirm"] = False
-    st.session_state.pop("demo_result", None)
-    st.session_state.pop("demo_submitted_inputs", None)
-    st.session_state.pop("demo_error", None)
-
-left, right = st.columns(2)
-left.button("Load fictional example", on_click=set_example, use_container_width=True)
-right.button("Reset form", on_click=reset_form, use_container_width=True)
-
-with st.form("stroke_demo_form", enter_to_submit=False):
-    data = {}
-    for i in range(0, len(DISPLAY_ORDER), 2):
-        cols = st.columns(2)
-        for col, key in zip(cols, DISPLAY_ORDER[i:i+2]):
-            with col:
-                widget_key = "demo_" + key
-                if key in CATEGORIES:
-                    label, options = CATEGORIES[key]
-                    labels = dict(options)
-                    if key == "ever_married":
-                        label = "Marital status (ever married)"
-                    data[key] = st.selectbox(label, list(labels), index=None,
-                                             format_func=lambda code, mapping=labels: mapping[code],
-                                             placeholder="Select", key=widget_key)
-                else:
-                    label, minimum, maximum, step = NUMERIC[key]
-                    data[key] = st.number_input(label, min_value=float(minimum),
-                                                max_value=float(maximum), value=None,
-                                                step=float(step), format="%.2f" if key != "bmi" else "%.1f",
-                                                placeholder=PLACEHOLDERS[key], key=widget_key)
-    confirmed = st.checkbox("I confirm these are fictional demonstration inputs.", key="demo_confirm")
-    submitted = st.form_submit_button("Run model demonstration", type="primary", use_container_width=True)
-
-if submitted:
-    st.session_state.pop("demo_result", None)
-    st.session_state.pop("demo_submitted_inputs", None)
-    st.session_state.pop("demo_error", None)
-    if not confirmed:
-        st.session_state["demo_error"] = "Confirm that the inputs are fictional."
-    elif any(data[key] is None for key in COLUMNS):
-        st.session_state["demo_error"] = "Complete all ten fields before running the model."
-    else:
-        stage = "input validation"
-        try:
-            for key, (_, options) in CATEGORIES.items():
-                if data[key] not in dict(options):
-                    raise ValueError("Invalid category")
-            for key, (_, minimum, maximum, _) in NUMERIC.items():
-                if not math.isfinite(float(data[key])) or not minimum <= data[key] <= maximum:
-                    raise ValueError("Invalid numeric value")
-            stage = "CNN v2 inference"
-            st.session_state["demo_result"] = predict_example(data)
-            st.session_state["demo_submitted_inputs"] = dict(data)
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Research model inference failed at stage: %s", stage)
-            st.session_state["demo_error"] = f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
-
-if "demo_error" in st.session_state:
-    st.error(st.session_state["demo_error"])
-if "demo_result" in st.session_state:
+st.set_page_config(page_title="StrokeAI Analytics",page_icon="🧠",layout="wide")
+st.title("StrokeAI Analytics")
+st.caption("Version 3.0 · Research and educational prototype · Python / Streamlit")
+st.warning("Fictional inputs only. This retrospective research model is not a validated clinical stroke-risk calculator. Do not enter real medical information or use scores for diagnosis, treatment, or personal medical decisions.")
+try:
+    b=load_bundle()
+except Exception:
+    logging.exception("StrokeAI v3 artifact verification failed")
+    st.error("Model artifact verification failed. Contact the site administrator.")
+    st.stop()
+d=b["dataset"];m=b["test"];sel=b["selected"]
+with st.sidebar:
+    st.header("Research workspace")
+    page=st.radio("Navigation",["Overview","Prediction & explanations","Model performance","Algorithm comparison","Dataset & methodology","Health education & reports"],label_visibility="collapsed")
     st.divider()
-    st.subheader("Model output")
-    output = st.session_state["demo_result"]
-    if not isinstance(output, dict) or output.get("version") != "cnn-v2":
-        st.info("Run the fictional example again to view the updated output.")
-    else:
-        scores = output["values"]
-        if len(scores) == 1:
-            score = float(scores[0])
-            st.metric("Model score", f"{score:.3f}")
-            st.progress(min(1.0, max(0.0, score)))
-            threshold = 0.50
-            st.caption("Illustrative demonstration threshold: 0.50. This is a model score, not a medical risk percentage.")
-            if score < threshold:
-                st.success("Good news for this fictional example! The model score is below the demonstration threshold. This does not prove that a person is healthy or free from stroke risk.")
-            else:
-                st.warning("This fictional example is above the demonstration threshold. It illustrates a positive model classification, not a stroke diagnosis.")
-            st.subheader("General health suggestions")
-            submitted_inputs = st.session_state.get("demo_submitted_inputs", {})
-            if submitted_inputs.get("hypertension") == 1:
-                st.markdown("- High blood pressure: discuss monitoring and management with a healthcare professional.")
-            if submitted_inputs.get("heart_disease") == 1:
-                st.markdown("- Heart disease: follow professional advice and attend recommended medical reviews.")
-            if submitted_inputs.get("smoking_status") == 2:
-                st.markdown("- Smoking: seek support to stop smoking.")
-            st.markdown("- Eat a balanced diet with fruits, vegetables and less salt.\n- Be physically active as appropriate for your health.\n- Discuss blood pressure, blood sugar and cholesterol checks with a healthcare professional.")
-            st.caption("These are general prevention suggestions, not personalized treatment instructions. They apply regardless of the model score.")
-            st.markdown("[CDC: Stroke prevention](https://www.cdc.gov/stroke/prevention/)")
-            st.info("Sudden facial drooping, arm weakness or speech difficulty requires immediate emergency medical help, regardless of any model score.")
-        else:
-            st.dataframe(pd.DataFrame({"Output index": range(len(scores)), "Raw score": scores}), hide_index=True)
-        st.caption(f"Output shape: {tuple(output['shape'])} | Final activation: {output['activation']}")
-        st.info("Raw neural-network output for the last submitted fictional example. The score corresponds to target code 1 in the training data. Class weighting means it is not a calibrated probability; the decision threshold and clinical validity are not established. Do not interpret this as an individual stroke probability or clinical risk category.")
+    st.caption("Selected model")
+    st.write("**Logistic regression**")
+    st.caption("Five-fold CV • sigmoid recalibration • fictional data only")
+    st.caption("No clinical deployment or external validation.")
 
-with st.expander("About this research demonstration"):
-    st.write("The new compact CNN was trained on 5,110 uploaded dataset records with a 60/20/20 split. Training-only median imputation and scaling were used. Held-out ROC-AUC 0.7991, average precision 0.1976, recall 72%, precision 12.81% at illustrative threshold 0.50. Logistic regression performed slightly better. The archived original invalid model is no longer used. No uploaded model files are accepted, and the application does not intentionally persist submitted inputs beyond the session.")
-    st.write("If someone experiences sudden facial drooping, arm weakness, speech difficulty or other possible stroke symptoms, seek emergency medical help immediately.")
+def metrics():
+    cols=st.columns(4)
+    for c,(label,value) in zip(cols,[("ROC-AUC",f"{m['roc_auc']:.3f}"),("Average precision",f"{m['ap']:.3f}"),("Recall",f"{m['recall']:.1%}"),("Precision",f"{m['precision']:.1%}")]):
+        c.metric(label,value)
+
+def confusion():
+    st.subheader("Confusion matrix")
+    tn,fp=m["cm"][0];fn,tp=m["cm"][1]
+    st.dataframe(pd.DataFrame([[tn,fp],[fn,tp]],index=["Actual 0","Actual 1"],columns=["Predicted 0","Predicted 1"]),use_container_width=True)
+    st.caption(f"{tp} of {tp+fn} positive labels identified; {fp} false positives and {fn} false negatives.")
+
+def comparison():
+    frame=pd.DataFrame(b["cv"])
+    frame["Weighting"]=frame.weighted.map({True:"Balanced",False:"None"})
+    best=frame.sort_values("ap",ascending=False).drop_duplicates("name")
+    chart=alt.Chart(best).mark_bar(color="#2ea7b0",cornerRadiusEnd=4).encode(x=alt.X("ap:Q",title="Mean five-fold average precision",scale=alt.Scale(domain=[0,.25])),y=alt.Y("name:N",sort="-x",title=None),tooltip=["name","Weighting",alt.Tooltip("ap",format=".4f"),alt.Tooltip("auc",format=".4f")])
+    st.altair_chart(chart,use_container_width=True)
+    st.dataframe(frame[["name","Weighting","ap","ap_sd","auc","auc_sd"]].rename(columns={"name":"Algorithm","ap":"Mean AP","ap_sd":"AP fold SD","auc":"Mean ROC-AUC","auc_sd":"AUC fold SD"}).round(4),hide_index=True,use_container_width=True)
+    st.info(b["selection_rule"]+" LightGBM has the highest mean AP; logistic regression is selected under this simplicity rule. No claim of statistically significant superiority.")
+    st.caption("Fold SD describes variation across folds, not a confidence interval. Limited class-weighting comparison; no exhaustive hyperparameter search.")
+
+def curve(key,xlabel,ylabel,diagonal=False):
+    points=pd.DataFrame(b["curves"][key],columns=["x","y"])
+    points["order"]=range(len(points))
+    chart=alt.Chart(points).mark_line(point=True,color="#2ea7b0").encode(x=alt.X("x:Q",title=xlabel,scale=alt.Scale(domain=[0,1])),y=alt.Y("y:Q",title=ylabel,scale=alt.Scale(domain=[0,1])),order="order:Q",tooltip=[alt.Tooltip("x:Q",format=".3f"),alt.Tooltip("y:Q",format=".3f")])
+    if diagonal:
+        diag=alt.Chart(pd.DataFrame({"x":[0,1],"y":[0,1]})).mark_line(strokeDash=[5,5],color="#999999").encode(x="x:Q",y="y:Q")
+        chart=diag+chart
+    st.altair_chart(chart,use_container_width=True)
+    st.caption("Display uses sampled points; metrics were calculated using the complete held-out scores." if key!="calibration" else "Eight equal-frequency bins; the dashed line represents ideal agreement.")
+
+def education(data=None):
+    st.subheader("General stroke prevention education")
+    if data:
+        if data.get("hypertension")==1:st.write("• Blood pressure: discuss monitoring and treatment with a healthcare professional.")
+        if data.get("heart_disease")==1:st.write("• Heart disease: follow professional advice and recommended reviews.")
+        if data.get("smoking_status")=="smokes":st.write("• Smoking: seek professional support to stop.")
+    st.write("• Eat a balanced diet, stay physically active as appropriate, avoid tobacco, and discuss blood pressure, blood sugar and cholesterol checks with a healthcare professional.")
+    st.write("These general suggestions apply regardless of the model output. They are not individualized medical advice.")
+    st.markdown("[CDC — Stroke prevention](https://www.cdc.gov/stroke/prevention/)")
+    st.warning("Sudden facial drooping, arm weakness or speech difficulty requires immediate emergency medical help, regardless of any model score.")
+
+def evaluation_report():
+    return {k:v for k,v in b.items() if k!="model"}
+
+if page=="Overview":
+    st.subheader("Research overview")
+    c=st.columns(4)
+    for col,(label,value) in zip(c,[("Dataset records",f"{d['rows']:,}"),("Algorithms compared",6),("Validation folds",5),("Test records",f"{d['test']:,}")]):
+        col.metric(label,value)
+    st.subheader("Selected model · held-out evaluation")
+    metrics()
+    st.info("LightGBM ranked first by mean average precision. Logistic regression was chosen within a 0.02 AP tolerance for simplicity and explainability.")
+    confusion()
+    st.caption("Retrospective dataset with 249 positive labels. The model is not a forecast of future stroke, and its clinical usefulness is not established.")
+elif page=="Prediction & explanations":
+    st.subheader("Screen a fictional example")
+    st.caption("The model predicts the dataset's recorded binary stroke label, not future medical events.")
+    keys=["gender","hypertension","heart_disease","ever_married","work_type","Residence_type","smoking_status","age","avg_glucose_level","bmi"]
+    display={"gender":"Gender","hypertension":"Hypertension","heart_disease":"Heart disease","ever_married":"Ever married","work_type":"Work type","Residence_type":"Residence type","smoking_status":"Smoking status","age":"Age (years)","avg_glucose_level":"Average glucose (mg/dL)","bmi":"BMI (kg/m²)"}
+    choices=dict(zip(b["model"]["cat"],b["model"]["categories"]))
+    def fill_example():
+        for k,v in EXAMPLE.items():st.session_state["v3_"+k]=v
+        st.session_state["v3_confirm"]=False
+        st.session_state.pop("v3_result",None)
+        st.session_state.pop("v3_error",None)
+    def reset():
+        for k in keys:st.session_state["v3_"+k]=None
+        st.session_state["v3_confirm"]=False
+        st.session_state.pop("v3_result",None)
+        st.session_state.pop("v3_error",None)
+    left,right=st.columns(2)
+    left.button("Load fictional example",on_click=fill_example,use_container_width=True)
+    right.button("Reset form",on_click=reset,use_container_width=True)
+    with st.form("v3_prediction",enter_to_submit=False):
+        data={}
+        for i in range(0,len(keys),2):
+            for col,k in zip(st.columns(2),keys[i:i+2]):
+                with col:
+                    if k in choices:
+                        def fmt(v,key=k):
+                            return ("Yes" if v else "No") if key in ["hypertension","heart_disease"] else str(v).replace("_"," ").capitalize()
+                        data[k]=st.selectbox(display[k],choices[k],index=None,format_func=fmt,placeholder="Select",key="v3_"+k)
+                    else:
+                        lo,hi=b["ranges"][k]
+                        data[k]=st.number_input(display[k],min_value=float(lo),max_value=float(hi),value=None,step=.01,format="%.2f",key="v3_"+k)
+                        st.caption(f"Observed development range: {lo:g}–{hi:g}")
+        confirmed=st.checkbox("I confirm these inputs are fictional.",key="v3_confirm")
+        submitted=st.form_submit_button("Run model demonstration",type="primary",use_container_width=True)
+    if submitted:
+        st.session_state.pop("v3_result",None);st.session_state.pop("v3_error",None)
+        if not confirmed or any(v is None for v in data.values()):
+            st.session_state["v3_error"]="Complete all ten inputs and confirm that they are fictional."
+        else:
+            try:st.session_state["v3_result"]={"output":infer(data,b),"inputs":dict(data)}
+            except ValueError as e:st.session_state["v3_error"]=str(e)
+            except Exception:
+                logging.exception("StrokeAI inference failed")
+                st.session_state["v3_error"]="Model inference failed. Contact the site administrator."
+    if "v3_error" in st.session_state:st.error(st.session_state["v3_error"])
+    if "v3_result" in st.session_state:
+        st.divider()
+        result=st.session_state["v3_result"];out=result["output"];score=out["score"];threshold=out["threshold"]
+        st.subheader("Research demonstration output")
+        a,c=st.columns(2);a.metric("Recalibrated model score",f"{score:.4f}");c.metric("Research threshold",f"{threshold:.4f}")
+        st.progress(score)
+        if score>=threshold:st.warning("This fictional example is above the research threshold. It is not a diagnosis or a recommendation for treatment.")
+        else:st.success("Good news for this fictional example: the score is below the research threshold. This is not proof of good health or absence of risk.")
+        st.caption("Recalibrated on development predictions; not a validated personal risk probability. Threshold chosen to target at least 75% recall in development, not for clinical decisions.")
+        st.subheader("Why did the model give this score?")
+        contrib=pd.DataFrame({"Feature":[LABELS[k] for k in out["contributions"]],"Contribution":list(out["contributions"].values())})
+        chart=alt.Chart(contrib).mark_bar().encode(x=alt.X("Contribution:Q",title="Contribution to recalibrated log-odds"),y=alt.Y("Feature:N",sort="-x",title=None),color=alt.condition("datum.Contribution >= 0",alt.value("#e19b53"),alt.value("#2ea7b0")),tooltip=["Feature",alt.Tooltip("Contribution:Q",format=".3f")])
+        st.altair_chart(chart,use_container_width=True)
+        st.caption("Exact grouped linear additive contributions relative to the development mean (interventional linear SHAP on the log-odds scale). They explain the model, not causal or clinical effects; correlations are not modeled.")
+        education(result["inputs"])
+        report={"model":"StrokeAI v3 logistic regression","fictional_example":True,"score":score,"research_threshold":threshold,"classification":"above" if score>=threshold else "below","contributions":out["contributions"],"notice":"Research demonstration only; not clinical advice."}
+        st.download_button("Download fictional result (JSON)",json.dumps(report,indent=2),"strokeai_example.json","application/json")
+elif page=="Model performance":
+    st.subheader("Held-out test evaluation")
+    metrics()
+    c=st.columns(3)
+    c[0].metric("F1-score",f"{m['f1']:.3f}");c[1].metric("Brier score",f"{m['brier']:.4f}");c[2].metric("Accuracy",f"{m['accuracy']:.1%}")
+    st.write(f"Stratified bootstrap 95% intervals (500 resamples): ROC-AUC {b['bootstrap_ci']['roc_auc'][0]:.3f}–{b['bootstrap_ci']['roc_auc'][1]:.3f}; AP {b['bootstrap_ci']['ap'][0]:.3f}–{b['bootstrap_ci']['ap'][1]:.3f}. Conditional on the fitted model and this test set.")
+    confusion()
+    x,y=st.columns(2)
+    with x:
+        st.subheader("ROC curve");curve("roc","False-positive rate","True-positive rate",True)
+    with y:
+        st.subheader("Precision–recall curve");curve("pr","Recall","Precision")
+    st.subheader("Calibration")
+    curve("calibration","Mean predicted score","Observed positive fraction",True)
+    st.write(f"Brier score: before recalibration {b['uncalibrated_brier']:.4f}; after {m['brier']:.4f}; development-prevalence baseline {b['prevalence_brier']:.4f}. Lower is better.")
+    st.warning("Low precision and lack of independent validation prevent clinical use. Calibration on this dataset does not establish real-world risk accuracy.")
+elif page=="Algorithm comparison":
+    st.subheader("Six-model comparison")
+    comparison()
+elif page=="Dataset & methodology":
+    st.subheader("Dataset and research methodology")
+    st.write(f"{d['rows']:,} records, {d['positive']} positive stroke labels, {d['missing_bmi']} missing BMI values; ten predictors, ID excluded.")
+    st.dataframe(pd.DataFrame({"Partition":["Development","Held-out test"],"Records":[d["development"],d["test"]]}),hide_index=True,use_container_width=True)
+    st.write("Stratified 80/20 split (seed 42). Five-fold CV in development compared six algorithms, each with and without balanced class weighting. Median imputation, scaling and one-hot encoding fitted within each training fold. Selected model refitted on all development records. Sigmoid recalibration and research threshold estimated from out-of-fold development scores; test labels were not used for these steps.")
+    st.write("The selected threshold maximizes precision among development thresholds achieving at least 75% recall. This is an illustrative research rule, not a clinical decision threshold.")
+    st.write("Linear additive explanations are computed from the exported coefficients and development feature means, avoiding a heavy SHAP dependency.")
+    st.warning(b["limitations"]+" No verified time horizon, external validation, prospective study or subgroup fairness assessment. The same dataset has been examined in earlier project versions.")
+    st.markdown("[Source repository](https://github.com/IsseHayatu/stroke-predictor)")
+else:
+    education()
+    st.divider()
+    st.subheader("Download research evaluation")
+    st.download_button("Download evaluation report (JSON)",json.dumps(evaluation_report(),indent=2),"strokeai_v3_evaluation.json","application/json")
+    st.download_button("Download algorithm comparison (CSV)",pd.DataFrame(b["cv"]).to_csv(index=False),"strokeai_v3_comparison.csv","text/csv")
+    st.caption("Only aggregate metrics and fictional-result downloads are provided. Raw patient records are not displayed or required at runtime.")
+
+st.divider()
+st.caption("StrokeAI Analytics v3 • Educational prototype • No clinical validation")
