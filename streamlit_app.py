@@ -4,11 +4,11 @@ import math
 import numpy as np
 import pandas as pd
 import streamlit as st
-from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, MODEL_LOCK, load_artifacts, raw_model_output, ModelNumericsError
+from app import CATEGORIES, NUMERIC, COLUMNS, EXAMPLE, predict_example
 
 st.set_page_config(page_title="Stroke Prediction", page_icon="🧠", layout="centered")
 st.title("Stroke Prediction")
-st.caption("Neural-network research demonstration | Build: numerical-diagnostics-v4")
+st.caption("Retrained binary CNN | Build: cnn-v2")
 st.warning("Fictional examples only. This model is not a validated clinical stroke-risk calculator. Do not enter personal medical information or use the results for diagnosis, treatment or medical decisions.")
 st.divider()
 
@@ -75,20 +75,11 @@ if submitted:
             for key, (_, minimum, maximum, _) in NUMERIC.items():
                 if not math.isfinite(float(data[key])) or not minimum <= data[key] <= maximum:
                     raise ValueError("Invalid numeric value")
-            with st.spinner("Running the existing model..."):
-                with MODEL_LOCK:
-                    stage = "model and scaler loading"
-                    model, scaler = load_artifacts()
-                    stage = "feature scaling"
-                    df = pd.DataFrame([[data[key] for key in COLUMNS]], columns=COLUMNS)
-                    scaled = np.asarray(scaler.transform(df), dtype=np.float32)
-                    if scaled.shape != (1, len(COLUMNS)) or not np.isfinite(scaled).all():
-                        raise ValueError("Invalid scaler output")
-                    stage = "neural-network inference and output validation"
-                    st.session_state["demo_result"] = raw_model_output(model, scaled)
+            stage = "CNN v2 inference"
+            st.session_state["demo_result"] = predict_example(data)
         except Exception as exc:
             logging.getLogger(__name__).exception("Research model inference failed at stage: %s", stage)
-            st.session_state["demo_error"] = str(exc) if isinstance(exc, ModelNumericsError) else f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
+            st.session_state["demo_error"] = f"Model failed at: {stage} ({type(exc).__name__}). Check Render logs for the complete traceback."
 
 if "demo_error" in st.session_state:
     st.error(st.session_state["demo_error"])
@@ -96,7 +87,7 @@ if "demo_result" in st.session_state:
     st.divider()
     st.subheader("Model output")
     output = st.session_state["demo_result"]
-    if not isinstance(output, dict):
+    if not isinstance(output, dict) or output.get("version") != "cnn-v2":
         st.info("Run the fictional example again to view the updated output.")
     else:
         scores = output["values"]
@@ -105,8 +96,8 @@ if "demo_result" in st.session_state:
         else:
             st.dataframe(pd.DataFrame({"Output index": range(len(scores)), "Raw score": scores}), hide_index=True)
         st.caption(f"Output shape: {tuple(output['shape'])} | Final activation: {output['activation']}")
-        st.info("Raw neural-network output for the last submitted fictional example. Target encoding, decision threshold, calibration and clinical validity are not verified. Do not interpret this as an individual stroke probability or clinical risk category.")
+        st.info("Raw neural-network output for the last submitted fictional example. The score corresponds to target code 1 in the training data. Class weighting means it is not a calibrated probability; the decision threshold and clinical validity are not established. Do not interpret this as an individual stroke probability or clinical risk category.")
 
 with st.expander("About this research demonstration"):
-    st.write("The original trained neural-network model and scaler are retained. The input ordering and original application's category mappings are preserved, pending verification against the training documentation. No uploaded model files are accepted, and the application does not intentionally persist submitted inputs beyond the session.")
+    st.write("The new compact CNN was trained on 5,110 uploaded dataset records with a 60/20/20 split. Training-only median imputation and scaling were used. Held-out ROC-AUC 0.7991, average precision 0.1976, recall 72%, precision 12.81% at illustrative threshold 0.50. Logistic regression performed slightly better. The archived original invalid model is no longer used. No uploaded model files are accepted, and the application does not intentionally persist submitted inputs beyond the session.")
     st.write("If someone experiences sudden facial drooping, arm weakness, speech difficulty or other possible stroke symptoms, seek emergency medical help immediately.")
