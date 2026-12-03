@@ -85,9 +85,9 @@ if submitted:
                     if pred.shape != (1, 3) or not np.isfinite(pred).all():
                         raise ValueError("Unexpected model output")
                     st.session_state["demo_result"] = int(np.argmax(pred[0]))
-        except Exception:
+        except Exception as exc:
             logging.getLogger(__name__).exception("Research model inference failed")
-            st.session_state["demo_error"] = "The model could not run. Check Render logs for model or library compatibility."
+            st.session_state["demo_error"] = "The model could not run (" + type(exc).__name__ + "). Check Render logs for the complete traceback."
 
 if "demo_error" in st.session_state:
     st.error(st.session_state["demo_error"])
