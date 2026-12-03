@@ -36,7 +36,7 @@
       "name": "Random forest",
       "weighted": true,
       "ap": 0.17025308637,
-      "ap_sd": null,
+      "ap_sd": 0.030546257737453047,
       "auc": 0.83107273351,
       "auc_sd": 0.01019745281
     },
