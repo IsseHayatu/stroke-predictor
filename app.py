@@ -81,13 +81,57 @@ def load_artifacts():
         raise ValueError("Unexpected scaler feature order")
     return model, scaler
 
+class ModelNumericsError(ValueError):
+    """Safe diagnostic message: no submitted data or filesystem details."""
+
+def diagnose_nonfinite(model, reshaped, pred):
+    bad_weights = []
+    for layer in model.layers:
+        for weight in layer.weights:
+            arr = np.asarray(weight)
+            if not np.isfinite(arr).all():
+                bad_weights.append((layer.name, weight.name, int(np.isnan(arr).sum()), int(np.isinf(arr).sum())))
+    if bad_weights:
+        layer, weight, nan_count, inf_count = bad_weights[0]
+        app.logger.error("Non-finite saved weights: %s", bad_weights)
+        raise ModelNumericsError(
+            f"Saved model contains invalid weights in {layer} ({weight}): "
+            f"{nan_count} NaN and {inf_count} infinite values in this tensor. "
+            "Restore a finite trained checkpoint or retrain; prediction blocked."
+        )
+    first_layer = None
+    try:
+        from tensorflow.keras import Model
+        outputs = [layer.output for layer in model.layers]
+        probe = Model(inputs=model.inputs, outputs=outputs)
+        intermediate = probe(reshaped, training=False)
+        if not isinstance(intermediate, (list, tuple)):
+            intermediate = [intermediate]
+        for layer, value in zip(model.layers, intermediate):
+            if not np.isfinite(np.asarray(value)).all():
+                first_layer = layer.name
+                break
+    except Exception:
+        app.logger.exception("Could not inspect intermediate layer outputs")
+    nan_count = int(np.isnan(pred).sum())
+    inf_count = int(np.isinf(pred).sum())
+    message = f"Model output contains {nan_count} NaN and {inf_count} infinite values; saved weights tested finite."
+    if first_layer:
+        message += f" First non-finite activation: {first_layer}."
+    else:
+        message += " First invalid activation could not be localized."
+    app.logger.error("%s", message)
+    raise ModelNumericsError(message + " Prediction blocked.")
+
 def raw_model_output(model, scaled):
     """Return model outputs for one synthetic example without guessing class semantics."""
     reshaped = scaled.reshape(1, len(COLUMNS), 1)
     # A direct inference call avoids the tf.data pipeline for a single example.
     pred = np.asarray(model(reshaped, training=False))
-    if pred.ndim < 1 or pred.shape[0] != 1 or pred.size == 0 or not np.isfinite(pred).all():
-        raise ValueError(f"Invalid model output shape or non-finite values: {pred.shape}")
+    if pred.ndim < 1 or pred.shape[0] != 1 or pred.size == 0:
+        raise ModelNumericsError(f"Invalid model output shape: {pred.shape}")
+    if not np.isfinite(pred).all():
+        diagnose_nonfinite(model, reshaped, pred)
     activation = getattr(getattr(model.layers[-1], "activation", None), "__name__", "unknown")
     app.logger.info("Model output shape: %s; final activation: %s", pred.shape, activation)
     return {"shape": list(pred.shape), "activation": activation,
