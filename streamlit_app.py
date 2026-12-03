@@ -19,7 +19,7 @@ except Exception:
 d=b["dataset"];m=b["test"];sel=b["selected"]
 with st.sidebar:
     st.header("Research workspace")
-    page=st.radio("Navigation",["Overview","Prediction & explanations","Model performance","Algorithm comparison","Dataset & methodology","Health education & reports"],label_visibility="collapsed")
+    page=st.radio("Navigation",["Overview","Prediction & explanations","Model performance","Algorithm comparison","Validation audit","Dataset & methodology","Health education & reports"],label_visibility="collapsed")
     st.divider()
     st.caption("Selected model")
     st.write("**Logistic regression**")
@@ -162,6 +162,40 @@ elif page=="Model performance":
 elif page=="Algorithm comparison":
     st.subheader("Six-model comparison")
     comparison()
+elif page=="Validation audit":
+    from pathlib import Path
+    st.subheader("Additional model evaluation · nested cross-validation")
+    st.caption("Development records only: 4,088. The previously held-out 1,022 records were not used for this tuning audit.")
+    try:
+        audit=json.loads(Path(__file__).with_name("v3_audit_results.json").read_text())
+    except (OSError,ValueError):
+        st.error("Validation audit artifact could not be loaded.")
+        st.stop()
+    c=st.columns(3)
+    c[0].metric("Outer folds",audit["outer_folds"])
+    c[1].metric("Inner folds",audit["inner_folds"])
+    c[2].metric("Configurations tested",audit["candidates"])
+    st.info(audit["decision"])
+    avg=audit["mean_fold"]
+    rows=[]
+    for key,label in [("auc","ROC-AUC"),("ap","Average precision"),("precision","Precision"),("recall","Recall"),("f1","F1-score"),("brier","Brier score (lower is better)")]:
+        rows.append({"Metric":label,"Current logistic regression":avg["baseline"][key],"Nested tuning procedure":avg["tuned"][key]})
+    st.subheader("Mean outer-fold performance")
+    st.dataframe(pd.DataFrame(rows).round(4),hide_index=True,use_container_width=True)
+    st.subheader("Individual fold results")
+    frame=pd.DataFrame(audit["folds"])
+    view=st.selectbox("Fold metric",["AP","ROC-AUC","precision","recall","F1"])
+    chart_data=frame[["Fold","V3 "+view,"Tuned "+view]].melt(id_vars="Fold",var_name="Model",value_name="Score")
+    chart=alt.Chart(chart_data).mark_bar().encode(x=alt.X("Fold:O",title="Outer validation fold"),xOffset="Model:N",y=alt.Y("Score:Q",scale=alt.Scale(zero=True)),color="Model:N",tooltip=["Fold","Model",alt.Tooltip("Score:Q",format=".4f")])
+    st.altair_chart(chart,use_container_width=True)
+    st.dataframe(frame.round(4),hide_index=True,use_container_width=True)
+    lo,hi=audit["paired_ap_difference_ci_descriptive"]
+    st.write(f"Paired descriptive bootstrap interval for pooled out-of-fold AP difference (tuned minus current): {lo:.4f} to {hi:.4f}.")
+    st.caption("The interval includes zero; the bootstrap is conditional on existing predictions and does not capture model-fitting dependence.")
+    st.write(audit["method"])
+    st.warning("The audit uses the same retrospective development dataset. Neither model has independent external or prospective clinical validation. These results do not establish clinical usefulness.")
+    st.download_button("Download audit results (JSON)",json.dumps(audit,indent=2),"strokeai_v3_audit.json","application/json")
+    st.download_button("Download individual fold results (CSV)",frame.to_csv(index=False),"strokeai_v3_fold_results.csv","text/csv")
 elif page=="Dataset & methodology":
     st.subheader("Dataset and research methodology")
     st.write(f"{d['rows']:,} records, {d['positive']} positive stroke labels, {d['missing_bmi']} missing BMI values; ten predictors, ID excluded.")
