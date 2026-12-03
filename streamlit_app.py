@@ -1,19 +1,19 @@
-"""StrokeAI Analytics v3 — fictional research demonstrations only."""
+"""StrokeAI Analytics v4 — fictional research demonstrations only."""
 import json
 import logging
 import pandas as pd
 import streamlit as st
 import altair as alt
-from stroke_v3 import load_bundle, infer, EXAMPLE, LABELS
+from stroke_v4 import load_bundle, infer, EXAMPLE, LABELS, BASELINE
 
 st.set_page_config(page_title="StrokeAI Analytics",page_icon="🧠",layout="wide")
 st.title("StrokeAI Analytics")
-st.caption("Version 3.0 · Research and educational prototype · Python / Streamlit")
+st.caption("Version 4.0 · Research and educational prototype · Python / Streamlit")
 st.warning("Fictional inputs only. This retrospective research model is not a validated clinical stroke-risk calculator. Do not enter real medical information or use scores for diagnosis, treatment, or personal medical decisions.")
 try:
     b=load_bundle()
 except Exception:
-    logging.exception("StrokeAI v3 artifact verification failed")
+    logging.exception("StrokeAI v4 artifact verification failed")
     st.error("Model artifact verification failed. Contact the site administrator.")
     st.stop()
 d=b["dataset"];m=b["test"];sel=b["selected"]
@@ -22,7 +22,7 @@ with st.sidebar:
     page=st.radio("Navigation",["Overview","Prediction & explanations","Model performance","Algorithm comparison","Validation audit","Dataset & methodology","Health education & reports"],label_visibility="collapsed")
     st.divider()
     st.caption("Selected model")
-    st.write("**Logistic regression**")
+    st.write("**LightGBM**")
     st.caption("Five-fold CV • sigmoid recalibration • fictional data only")
     st.caption("No clinical deployment or external validation.")
 
@@ -44,7 +44,7 @@ def comparison():
     chart=alt.Chart(best).mark_bar(color="#2ea7b0",cornerRadiusEnd=4).encode(x=alt.X("ap:Q",title="Mean five-fold average precision",scale=alt.Scale(domain=[0,.25])),y=alt.Y("name:N",sort="-x",title=None),tooltip=["name","Weighting",alt.Tooltip("ap",format=".4f"),alt.Tooltip("auc",format=".4f")])
     st.altair_chart(chart,use_container_width=True)
     st.dataframe(frame[["name","Weighting","ap","ap_sd","auc","auc_sd"]].rename(columns={"name":"Algorithm","ap":"Mean AP","ap_sd":"AP fold SD","auc":"Mean ROC-AUC","auc_sd":"AUC fold SD"}).round(4),hide_index=True,use_container_width=True)
-    st.info(b["selection_rule"]+" LightGBM has the highest mean AP; logistic regression is selected under this simplicity rule. No claim of statistically significant superiority.")
+    st.info(b["selection_rule"]+" LightGBM has the highest mean AP and is selected. No claim of statistically significant superiority.")
     st.caption("Fold SD describes variation across folds, not a confidence interval. Limited class-weighting comparison; no exhaustive hyperparameter search.")
 
 def curve(key,xlabel,ylabel,diagonal=False):
@@ -78,9 +78,9 @@ if page=="Overview":
         col.metric(label,value)
     st.subheader("Selected model · held-out evaluation")
     metrics()
-    st.info("LightGBM ranked first by mean average precision. Logistic regression was chosen within a 0.02 AP tolerance for simplicity and explainability.")
+    st.info("LightGBM ranked first by mean average precision; its gain over logistic regression exceeds the 0.01 absolute AP simplicity tolerance.")
     confusion()
-    st.caption("Retrospective dataset with 249 positive labels. The model is not a forecast of future stroke, and its clinical usefulness is not established.")
+    st.caption("Retrospective dataset with 783 positive labels. The model is not a forecast of future stroke, and its clinical usefulness is not established.")
 elif page=="Prediction & explanations":
     st.subheader("Screen a fictional example")
     st.caption("The model predicts the dataset's recorded binary stroke label, not future medical events.")
@@ -88,19 +88,19 @@ elif page=="Prediction & explanations":
     display={"gender":"Gender","hypertension":"Hypertension","heart_disease":"Heart disease","ever_married":"Ever married","work_type":"Work type","Residence_type":"Residence type","smoking_status":"Smoking status","age":"Age (years)","avg_glucose_level":"Average glucose (mg/dL)","bmi":"BMI (kg/m²)"}
     choices=dict(zip(b["model"]["cat"],b["model"]["categories"]))
     def fill_example():
-        for k,v in EXAMPLE.items():st.session_state["v3_"+k]=v
-        st.session_state["v3_confirm"]=False
-        st.session_state.pop("v3_result",None)
-        st.session_state.pop("v3_error",None)
+        for k,v in EXAMPLE.items():st.session_state["v4_"+k]=v
+        st.session_state["v4_confirm"]=False
+        st.session_state.pop("v4_result",None)
+        st.session_state.pop("v4_error",None)
     def reset():
-        for k in keys:st.session_state["v3_"+k]=None
-        st.session_state["v3_confirm"]=False
-        st.session_state.pop("v3_result",None)
-        st.session_state.pop("v3_error",None)
+        for k in keys:st.session_state["v4_"+k]=None
+        st.session_state["v4_confirm"]=False
+        st.session_state.pop("v4_result",None)
+        st.session_state.pop("v4_error",None)
     left,right=st.columns(2)
     left.button("Load fictional example",on_click=fill_example,use_container_width=True)
     right.button("Reset form",on_click=reset,use_container_width=True)
-    with st.form("v3_prediction",enter_to_submit=False):
+    with st.form("v4_prediction",enter_to_submit=False):
         data={}
         for i in range(0,len(keys),2):
             for col,k in zip(st.columns(2),keys[i:i+2]):
@@ -108,27 +108,27 @@ elif page=="Prediction & explanations":
                     if k in choices:
                         def fmt(v,key=k):
                             return ("Yes" if v else "No") if key in ["hypertension","heart_disease"] else str(v).replace("_"," ").capitalize()
-                        data[k]=st.selectbox(display[k],choices[k],index=None,format_func=fmt,placeholder="Select",key="v3_"+k)
+                        data[k]=st.selectbox(display[k],choices[k],index=None,format_func=fmt,placeholder="Select",key="v4_"+k)
                     else:
                         lo,hi=b["ranges"][k]
-                        data[k]=st.number_input(display[k],min_value=float(lo),max_value=float(hi),value=None,step=.01,format="%.2f",key="v3_"+k)
+                        data[k]=st.number_input(display[k],min_value=float(lo),max_value=float(hi),value=None,step=.01,format="%.2f",key="v4_"+k)
                         st.caption(f"Observed development range: {lo:g}–{hi:g}")
-        confirmed=st.checkbox("I confirm these inputs are fictional.",key="v3_confirm")
+        confirmed=st.checkbox("I confirm these inputs are fictional.",key="v4_confirm")
         submitted=st.form_submit_button("Run model demonstration",type="primary",use_container_width=True)
     if submitted:
-        st.session_state.pop("v3_result",None);st.session_state.pop("v3_error",None)
+        st.session_state.pop("v4_result",None);st.session_state.pop("v4_error",None)
         if not confirmed or any(v is None for v in data.values()):
-            st.session_state["v3_error"]="Complete all ten inputs and confirm that they are fictional."
+            st.session_state["v4_error"]="Complete all ten inputs and confirm that they are fictional."
         else:
-            try:st.session_state["v3_result"]={"output":infer(data,b),"inputs":dict(data)}
-            except ValueError as e:st.session_state["v3_error"]=str(e)
+            try:st.session_state["v4_result"]={"output":infer(data,b),"inputs":dict(data)}
+            except ValueError as e:st.session_state["v4_error"]=str(e)
             except Exception:
                 logging.exception("StrokeAI inference failed")
-                st.session_state["v3_error"]="Model inference failed. Contact the site administrator."
-    if "v3_error" in st.session_state:st.error(st.session_state["v3_error"])
-    if "v3_result" in st.session_state:
+                st.session_state["v4_error"]="Model inference failed. Contact the site administrator."
+    if "v4_error" in st.session_state:st.error(st.session_state["v4_error"])
+    if "v4_result" in st.session_state:
         st.divider()
-        result=st.session_state["v3_result"];out=result["output"];score=out["score"];threshold=out["threshold"]
+        result=st.session_state["v4_result"];out=result["output"];score=out["score"];threshold=out["threshold"]
         st.subheader("Research demonstration output")
         a,c=st.columns(2);a.metric("Recalibrated model score",f"{score:.4f}");c.metric("Research threshold",f"{threshold:.4f}")
         st.progress(score)
@@ -139,16 +139,16 @@ elif page=="Prediction & explanations":
         contrib=pd.DataFrame({"Feature":[LABELS[k] for k in out["contributions"]],"Contribution":list(out["contributions"].values())})
         chart=alt.Chart(contrib).mark_bar().encode(x=alt.X("Contribution:Q",title="Contribution to recalibrated log-odds"),y=alt.Y("Feature:N",sort="-x",title=None),color=alt.condition("datum.Contribution >= 0",alt.value("#e19b53"),alt.value("#2ea7b0")),tooltip=["Feature",alt.Tooltip("Contribution:Q",format=".3f")])
         st.altair_chart(chart,use_container_width=True)
-        st.caption("Exact grouped linear additive contributions relative to the development mean (interventional linear SHAP on the log-odds scale). They explain the model, not causal or clinical effects; correlations are not modeled.")
+        st.caption("Exact grouped Shapley contributions on the recalibrated log-odds scale relative to one explicitly fictional reference example (age 40, glucose 100, BMI 25, other fields as in the default example). This is single-reference explanation, not population-background TreeSHAP or causal evidence.")
         education(result["inputs"])
-        report={"model":"StrokeAI v3 logistic regression","fictional_example":True,"score":score,"research_threshold":threshold,"classification":"above" if score>=threshold else "below","contributions":out["contributions"],"notice":"Research demonstration only; not clinical advice."}
+        report={"model":"StrokeAI v4 LightGBM","fictional_example":True,"score":score,"research_threshold":threshold,"classification":"above" if score>=threshold else "below","contributions":out["contributions"],"notice":"Research demonstration only; not clinical advice."}
         st.download_button("Download fictional result (JSON)",json.dumps(report,indent=2),"strokeai_example.json","application/json")
 elif page=="Model performance":
     st.subheader("Held-out test evaluation")
     metrics()
     c=st.columns(3)
     c[0].metric("F1-score",f"{m['f1']:.3f}");c[1].metric("Brier score",f"{m['brier']:.4f}");c[2].metric("Accuracy",f"{m['accuracy']:.1%}")
-    st.write(f"Stratified bootstrap 95% intervals (500 resamples): ROC-AUC {b['bootstrap_ci']['roc_auc'][0]:.3f}–{b['bootstrap_ci']['roc_auc'][1]:.3f}; AP {b['bootstrap_ci']['ap'][0]:.3f}–{b['bootstrap_ci']['ap'][1]:.3f}. Conditional on the fitted model and this test set.")
+    st.write(f"Stratified bootstrap 95% intervals (300 resamples): ROC-AUC {b['bootstrap_ci']['roc_auc'][0]:.3f}–{b['bootstrap_ci']['roc_auc'][1]:.3f}; AP {b['bootstrap_ci']['ap'][0]:.3f}–{b['bootstrap_ci']['ap'][1]:.3f}. Conditional on the fitted model and this test set.")
     confusion()
     x,y=st.columns(2)
     with x:
@@ -163,54 +163,42 @@ elif page=="Algorithm comparison":
     st.subheader("Six-model comparison")
     comparison()
 elif page=="Validation audit":
-    from pathlib import Path
-    st.subheader("Additional model evaluation · nested cross-validation")
-    st.caption("Development records only: 4,088. The previously held-out 1,022 records were not used for this tuning audit.")
-    try:
-        audit=json.loads(Path(__file__).with_name("v3_audit_results.json").read_text())
-    except (OSError,ValueError):
-        st.error("Validation audit artifact could not be loaded.")
-        st.stop()
-    c=st.columns(3)
-    c[0].metric("Outer folds",audit["outer_folds"])
-    c[1].metric("Inner folds",audit["inner_folds"])
-    c[2].metric("Configurations tested",audit["candidates"])
-    st.info(audit["decision"])
-    avg=audit["mean_fold"]
-    rows=[]
-    for key,label in [("auc","ROC-AUC"),("ap","Average precision"),("precision","Precision"),("recall","Recall"),("f1","F1-score"),("brier","Brier score (lower is better)")]:
-        rows.append({"Metric":label,"Current logistic regression":avg["baseline"][key],"Nested tuning procedure":avg["tuned"][key]})
-    st.subheader("Mean outer-fold performance")
-    st.dataframe(pd.DataFrame(rows).round(4),hide_index=True,use_container_width=True)
-    st.subheader("Individual fold results")
-    frame=pd.DataFrame(audit["folds"])
-    view=st.selectbox("Fold metric",["AP","ROC-AUC","precision","recall","F1"])
-    chart_data=frame[["Fold","V3 "+view,"Tuned "+view]].melt(id_vars="Fold",var_name="Model",value_name="Score")
-    chart=alt.Chart(chart_data).mark_bar().encode(x=alt.X("Fold:O",title="Outer validation fold"),xOffset="Model:N",y=alt.Y("Score:Q",scale=alt.Scale(zero=True)),color="Model:N",tooltip=["Fold","Model",alt.Tooltip("Score:Q",format=".4f")])
+    st.subheader("Five-fold validation and threshold audit")
+    st.caption("34,720 development records; 8,680 additional held-out records. Six algorithms, 12 configurations.")
+    configs={r["name"]+(" · balanced" if r["weighted"] else " · unweighted"):r for r in b["cv"]}
+    chosen=st.selectbox("Model configuration",list(configs),index=list(configs).index("LightGBM · balanced"))
+    folds=pd.DataFrame(configs[chosen]["folds"])
+    st.dataframe(folds.round(5),hide_index=True,use_container_width=True)
+    chart=alt.Chart(folds.melt(id_vars="fold",value_vars=["ap","auc"],var_name="Metric",value_name="Score")).mark_bar().encode(x="fold:O",xOffset="Metric:N",y="Score:Q",color="Metric:N",tooltip=["fold","Metric",alt.Tooltip("Score:Q",format=".4f")])
     st.altair_chart(chart,use_container_width=True)
-    st.dataframe(frame.round(4),hide_index=True,use_container_width=True)
-    lo,hi=audit["paired_ap_difference_ci_descriptive"]
-    st.write(f"Paired descriptive bootstrap interval for pooled out-of-fold AP difference (tuned minus current): {lo:.4f} to {hi:.4f}.")
-    st.caption("The interval includes zero; the bootstrap is conditional on existing predictions and does not capture model-fitting dependence.")
-    st.write(audit["method"])
-    st.warning("The audit uses the same retrospective development dataset. Neither model has independent external or prospective clinical validation. These results do not establish clinical usefulness.")
-    st.download_button("Download audit results (JSON)",json.dumps(audit,indent=2),"strokeai_v3_audit.json","application/json")
-    st.download_button("Download individual fold results (CSV)",frame.to_csv(index=False),"strokeai_v3_fold_results.csv","text/csv")
+    st.download_button("Download selected fold results",folds.to_csv(index=False),"strokeai_v4_folds.csv","text/csv")
+    st.subheader("V3 versus V4 on the same 8,680 records")
+    comparison_rows=[{"Metric":label,"V3":b["v3_same_test"][key],"V4":b["test"][key]} for key,label in [("roc_auc","ROC-AUC"),("ap","Average precision"),("precision","Precision"),("recall","Recall"),("f1","F1"),("brier","Brier score")]]
+    st.dataframe(pd.DataFrame(comparison_rows).round(5),hide_index=True,use_container_width=True)
+    st.subheader("Review-threshold trade-offs")
+    points=[]
+    for target,t,dev_p,dev_r,test_p,test_r,cm in b["operating_points"]:
+        points.append({"Development recall target":target,"Threshold":t,"Development precision":dev_p,"Development recall":dev_r,"Test precision":test_p,"Test recall":test_r,"False positives":cm[0][1],"True positives":cm[1][1]})
+    st.dataframe(pd.DataFrame(points).round(5),hide_index=True,use_container_width=True)
+    st.caption("All five thresholds were defined on development out-of-fold scores, not optimized on the test set. The default target is 75% development recall. The other operating points are illustrative, not medical recommendations.")
+    st.warning("Precision remains low. No independent external validation or prospective clinical study.")
+    st.download_button("Download threshold audit",pd.DataFrame(points).to_csv(index=False),"strokeai_v4_thresholds.csv","text/csv")
 elif page=="Dataset & methodology":
     st.subheader("Dataset and research methodology")
+    st.write("43,400 unique records; 1,462 missing BMI values and 13,292 missing smoking status values. The 22,420-record duplicate dataset was excluded.")
     st.write(f"{d['rows']:,} records, {d['positive']} positive stroke labels, {d['missing_bmi']} missing BMI values; ten predictors, ID excluded.")
     st.dataframe(pd.DataFrame({"Partition":["Development","Held-out test"],"Records":[d["development"],d["test"]]}),hide_index=True,use_container_width=True)
-    st.write("Stratified 80/20 split (seed 42). Five-fold CV in development compared six algorithms, each with and without balanced class weighting. Median imputation, scaling and one-hot encoding fitted within each training fold. Selected model refitted on all development records. Sigmoid recalibration and research threshold estimated from out-of-fold development scores; test labels were not used for these steps.")
+    st.write("80/20 split (seed 42): all 5,110 original records are in development; test records are stratified from the additional same-source records. Five-fold CV in development compared six algorithms, each with and without balanced class weighting. Median imputation, scaling and one-hot encoding fitted within each training fold. Selected model refitted on all development records. Sigmoid recalibration and research threshold estimated from out-of-fold development scores; test labels were not used for these steps.")
     st.write("The selected threshold maximizes precision among development thresholds achieving at least 75% recall. This is an illustrative research rule, not a clinical decision threshold.")
-    st.write("Linear additive explanations are computed from the exported coefficients and development feature means, avoiding a heavy SHAP dependency.")
-    st.warning(b["limitations"]+" No verified time horizon, external validation, prospective study or subgroup fairness assessment. The same dataset has been examined in earlier project versions.")
+    st.write("Exact single-reference Shapley explanations use all 1,024 feature coalitions and portable LightGBM trees. Missing BMI is imputed by training-fold median; missing smoking status is mapped to Unknown. The 22,420-record duplicate dataset is excluded.")
+    st.warning(b["limitations"]+" No verified time horizon, external validation, prospective study or subgroup fairness assessment. The additional-record pool was examined in aggregate with V3. The V4 test partition was not used for V4 fitting.")
     st.markdown("[Source repository](https://github.com/IsseHayatu/stroke-predictor)")
 else:
     education()
     st.divider()
     st.subheader("Download research evaluation")
-    st.download_button("Download evaluation report (JSON)",json.dumps(evaluation_report(),indent=2),"strokeai_v3_evaluation.json","application/json")
-    st.download_button("Download algorithm comparison (CSV)",pd.DataFrame(b["cv"]).to_csv(index=False),"strokeai_v3_comparison.csv","text/csv")
+    st.download_button("Download evaluation report (JSON)",json.dumps(evaluation_report(),indent=2),"strokeai_v4_evaluation.json","application/json")
+    st.download_button("Download algorithm comparison (CSV)",pd.DataFrame(b["cv"]).to_csv(index=False),"strokeai_v4_comparison.csv","text/csv")
     st.caption("Only aggregate metrics and fictional-result downloads are provided. Raw patient records are not displayed or required at runtime.")
 
 st.divider()
